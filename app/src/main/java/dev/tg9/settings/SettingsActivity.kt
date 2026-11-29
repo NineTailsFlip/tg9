@@ -3,6 +3,9 @@ package dev.tg9.settings
 import android.content.Intent
 import android.provider.Settings
 import dev.tg9.Prefs
+import dev.tg9.contacts.ContactImport
+import dev.tg9.contacts.Person
+import dev.tg9.contacts.PhoneContacts
 import dev.tg9.notify.ConnectionService
 import dev.tg9.notify.Notifications
 import dev.tg9.tg.Storage
@@ -12,10 +15,12 @@ import io.github.ninetailsflip.update.updatesSection
 import life.furrer.nine.core.NineSurface
 import life.furrer.nine.core.settings.NineSettingsActivity
 import life.furrer.nine.core.settings.SettingsScreen
+import java.util.concurrent.Executors
 import org.drinkless.tdlib.TdApi
 
 private const val MIN_FONT_SIZE = 12
 private const val MAX_FONT_SIZE = 32
+private const val REQUEST_CONTACTS = 1
 
 /** TG9's Settings; Theme, Backup and About come from :core like in every Nine app. */
 class SettingsActivity : NineSettingsActivity() {
@@ -24,9 +29,69 @@ class SettingsActivity : NineSettingsActivity() {
     private var cacheLabel = ""
     private var clearing = false
 
+    /** "Add contacts to the phone": where it's at, shown as the row's value. */
+    private var importLabel = ""
+    private var importing = false
+    private val worker = Executors.newSingleThreadExecutor()
+
     override fun onResume() {
         super.onResume()
         loadCacheSize()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        worker.shutdown()
+    }
+
+    private fun startImport() {
+        if (importing) return
+        if (!PhoneContacts.granted(this)) {
+            requestPermissions(PhoneContacts.PERMISSIONS, REQUEST_CONTACTS)
+            return
+        }
+        showImport("reading…", busy = true)
+        ContactImport.fromTelegram { people ->
+            if (isDestroyed) return@fromTelegram
+            if (people == null) return@fromTelegram showImport("Telegram didn't answer")
+            worker.execute {
+                val plan = runCatching { ContactImport.plan(people, PhoneContacts.numbers(this)) }.getOrNull()
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    when {
+                        plan == null -> showImport("couldn't read the phone's contacts")
+                        plan.toAdd.isEmpty() -> showImport(ContactImport.nothingToAdd(plan))
+                        else -> {
+                            showImport("")
+                            confirm(ContactImport.question(plan), yes = "Add ${plan.toAdd.size}") { addContacts(plan.toAdd) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun addContacts(people: List<Person>) {
+        showImport("adding…", busy = true)
+        worker.execute {
+            val added = runCatching { PhoneContacts.add(this, people) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                showImport(added.map(ContactImport::added).getOrDefault("couldn't add them"))
+            }
+        }
+    }
+
+    private fun showImport(label: String, busy: Boolean = false) {
+        importLabel = label
+        importing = busy
+        refresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CONTACTS) return
+        if (PhoneContacts.granted(this)) startImport() else showImport("no access to contacts")
     }
 
     override fun buildAppSections(screen: SettingsScreen, surface: NineSurface) {
@@ -49,7 +114,10 @@ class SettingsActivity : NineSettingsActivity() {
                         .putExtra(Settings.EXTRA_CHANNEL_ID, Notifications.CHANNEL_MESSAGES),
                 )
             }
-            if (Tg.isReady) action("Log out") { confirmLogOut() }
+            if (Tg.isReady) {
+                action("Add contacts to the phone", value = { importLabel }) { startImport() }
+                action("Log out") { confirmLogOut() }
+            }
         }
         screen.section("Chats") {
             intRange(

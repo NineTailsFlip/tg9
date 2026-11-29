@@ -37,6 +37,9 @@ Telegram's official client library. Part of [NineTailsFlip](https://github.com/N
 - **A cache that stays small:** downloaded media and files not opened for 3 days, and the oldest
   beyond 200 MB, are deleted once a day (they download again when opened); Settings → Storage
   shows the size and clears it.
+- **Contacts to the phone:** Settings → "Add contacts to the phone" adds your Telegram contacts
+  to the phone's contacts (where C9 and P9 see them): only numbers the phone doesn't have yet,
+  after asking. Nothing goes the other way, to Telegram.
 - **Updates** from GitHub Releases.
 
 ## Installation
