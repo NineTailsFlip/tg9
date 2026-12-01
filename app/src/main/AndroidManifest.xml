@@ -32,6 +32,9 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules">
 
+        <!-- Updates come through the phone's Settings -> Updates, from this repository's releases. -->
+        <meta-data android:name="nine.update.repo" android:value="NineTailsFlip/tg9" />
+
         <!-- The launcher entry. Routes to the login flow when not signed in. -->
         <activity
             android:name=".chats.ChatListActivity"

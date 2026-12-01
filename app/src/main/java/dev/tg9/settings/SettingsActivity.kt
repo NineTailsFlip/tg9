@@ -11,7 +11,6 @@ import dev.tg9.notify.Notifications
 import dev.tg9.tg.Storage
 import dev.tg9.tg.Tg
 import dev.tg9.tg.TgStore
-import io.github.ninetailsflip.update.updatesSection
 import life.furrer.nine.core.NineSurface
 import life.furrer.nine.core.settings.NineSettingsActivity
 import life.furrer.nine.core.settings.SettingsScreen
@@ -133,7 +132,6 @@ class SettingsActivity : NineSettingsActivity() {
                 action("Clear cache", value = { if (clearing) "clearing…" else cacheLabel }) { confirmClearCache() }
             }
         }
-        updatesSection(screen, this, ::refresh)
     }
 
     private fun loadCacheSize() {
