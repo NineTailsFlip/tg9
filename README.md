@@ -22,9 +22,11 @@ Telegram's official client library. Part of [NineTailsFlip](https://github.com/N
 - **Chats:** reading (oldest at the top, opening on the newest message), replying, replies to a
   message, senders' names in groups, sent/read ticks, day jumps, copying and deleting.
 - **Media:** photos, videos, round video messages, GIFs and stickers full screen, with
-  Telegram's tiny preview while downloading. Photos zoom and pan; videos pause and seek. Files
-  over 15 MB wait for OK, and on mobile data anything over 1 MB does (Settings → Storage →
-  "Media on mobile data" turns that off). Saved to `Pictures/TG9` or `Movies/TG9`.
+  Telegram's tiny preview while downloading. Photos zoom and pan; videos pause and seek. Animated
+  TGS stickers use Lottie; video playback uses AndroidX Media3 and still depends on the codecs
+  available on the phone. Files over 15 MB wait for OK, and on mobile data anything over 1 MB does
+  (Settings → Storage → "Media on mobile data" turns that off). Saved to `Pictures/TG9` or
+  `Movies/TG9`.
 - **Sending photos and videos** from TG9's own gallery: by day, thumbnails, up to 10 as an album;
   rotated by EXIF and scaled to at most 2560 px.
 - **Voice messages and music:** play in place; record and send voice messages.
@@ -113,7 +115,7 @@ Tests: `./gradlew testDebugUnitTest`. Releases are built by GitHub Actions from 
 
 - Android 14+ (minSdk 34), as the Nine suite.
 - Not done yet: secret chats; captions on sent photos and videos; sending files, stickers and
-  GIFs; voting in polls; animated (TGS) stickers (a still preview is shown); streaming a video
+  GIFs; voting in polls; streaming a video
   before it has downloaded; calls; editing messages; folders and the archive; contacts and
   searching for new chats.
 

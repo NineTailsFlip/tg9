@@ -60,10 +60,10 @@ class MediaTest {
         }
         assertTrue(Media.of(sticker(TdApi.StickerFormatWebp())) is Media.Image)
         assertTrue((Media.of(sticker(TdApi.StickerFormatWebm())) as Media.Video).loop)
-        // An animated (Lottie) sticker falls back to its still preview, or to nothing.
+        // Animated (Lottie) stickers are rendered from their TGS file.
         val thumb = TdApi.Thumbnail().apply { format = TdApi.ThumbnailFormatWebp(); this.file = file(11) }
-        assertEquals(11, Media.of(sticker(TdApi.StickerFormatTgs(), thumb))!!.file.id)
-        assertNull(Media.of(sticker(TdApi.StickerFormatTgs())))
+        assertEquals(10, (Media.of(sticker(TdApi.StickerFormatTgs(), thumb)) as Media.Lottie).file.id)
+        assertTrue(Media.of(sticker(TdApi.StickerFormatTgs())) is Media.Lottie)
     }
 
     @Test

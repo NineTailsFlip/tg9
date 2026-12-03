@@ -119,6 +119,9 @@ dependencies {
     implementation(project(":update"))
     implementation(project(":tdlib"))
     implementation(project(":kit"))
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("com.airbnb.android:lottie:6.6.6")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
 }

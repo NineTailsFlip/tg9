@@ -8,7 +8,6 @@ import android.graphics.Matrix
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,7 +20,13 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.VideoView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.AudioAttributes
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.airbnb.lottie.LottieAnimationView
 import dev.tg9.Prefs
 import dev.tg9.tg.Content
 import dev.tg9.tg.Downloads
@@ -31,6 +36,10 @@ import dev.tg9.tg.Tg
 import dev.tg9.tg.TgStore
 import dev.tg9.tg.updates
 import java.io.File
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.FileInputStream
+import java.util.zip.GZIPInputStream
 import life.furrer.nine.core.ui.Dimens
 import life.furrer.nine.core.ui.HintBar
 import life.furrer.nine.core.ui.MenuItem
@@ -58,7 +67,9 @@ class MediaActivity : NineActivity() {
     private val main = Handler(Looper.getMainLooper())
 
     private lateinit var image: ImageView
-    private lateinit var video: VideoView
+    private lateinit var video: PlayerView
+    private var player: ExoPlayer? = null
+    private lateinit var lottie: LottieAnimationView
     private lateinit var status: TextView
     private lateinit var caption: TextView
     private lateinit var hintBar: HintBar
@@ -94,7 +105,7 @@ class MediaActivity : NineActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             updateHint()
-            if (videoReady && video.isPlaying) main.postDelayed(this, TICK_MS)
+            if (videoReady && player?.isPlaying == true) main.postDelayed(this, TICK_MS)
         }
     }
 
@@ -106,27 +117,18 @@ class MediaActivity : NineActivity() {
             scaleType = ImageView.ScaleType.MATRIX
             setBackgroundColor(Palette.BLACK)
         }
-        video = VideoView(this).apply {
+        video = PlayerView(this).apply {
             visibility = View.GONE
-            setOnPreparedListener { player ->
-                val current = media as? Media.Video ?: return@setOnPreparedListener
-                player.isLooping = current.loop
-                if (current.muted) player.setVolume(0f, 0f)
-                videoReady = true
-                image.visibility = View.GONE
-                status.visibility = View.GONE
-                start()
-                startTicker()
-            }
-            setOnCompletionListener { updateHint() }
-            setOnErrorListener { _, what, extra ->
-                Log.w("TG9", "video playback failed: $what/$extra")
-                showStatus("Can't play this video on this phone")
+            useController = false
+        }
+        lottie = LottieAnimationView(this).apply {
+            visibility = View.GONE
+            repeatCount = LottieAnimationView.INFINITE
+            setFailureListener { error ->
+                Log.w("TG9", "TGS sticker decode failed", error)
                 visibility = View.GONE
                 image.visibility = View.VISIBLE
-                videoReady = false
-                updateHint()
-                true
+                showStatus("Couldn't open this animated sticker")
             }
         }
         status = TextView(this).apply {
@@ -149,6 +151,7 @@ class MediaActivity : NineActivity() {
             setBackgroundColor(Palette.BLACK)
             addView(image, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(video, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+            addView(lottie, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
             addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val column = LinearLayout(this).apply {
@@ -173,7 +176,7 @@ class MediaActivity : NineActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (videoReady && video.isPlaying) video.pause()
+        if (videoReady) player?.pause()
         main.removeCallbacks(ticker)
         updateHint()
     }
@@ -197,7 +200,9 @@ class MediaActivity : NineActivity() {
         Tg.removeListener(listener)
         main.removeCallbacks(ticker)
         cancelDownload()
-        video.stopPlayback()
+        player?.release()
+        player = null
+        lottie.cancelAnimation()
         (drawable as? AnimatedImageDrawable)?.stop()
         image.setImageDrawable(null)
         drawable = null
@@ -241,8 +246,12 @@ class MediaActivity : NineActivity() {
         cancelDownload()
         resumeDownload = false
         main.removeCallbacks(ticker)
-        if (videoReady || video.visibility == View.VISIBLE) video.stopPlayback()
+        player?.release()
+        player = null
+        video.player = null
         video.visibility = View.GONE
+        lottie.cancelAnimation()
+        lottie.visibility = View.GONE
         videoReady = false
         (drawable as? AnimatedImageDrawable)?.stop()
         drawable = null
@@ -281,7 +290,9 @@ class MediaActivity : NineActivity() {
                 is TdApi.File -> if (result.id == media?.file?.id) onFile(result)
                 is TdApi.Error -> if (file.id == media?.file?.id) {
                     downloadingFileId = 0
+                    awaitingDownloadOk = true
                     showStatus("Couldn't download: ${result.message}")
+                    updateHint()
                 }
                 else -> {}
             }
@@ -297,6 +308,13 @@ class MediaActivity : NineActivity() {
             return
         }
         if (downloadingFileId != file.id) return
+        if (!file.local.isDownloadingActive) {
+            downloadingFileId = 0
+            awaitingDownloadOk = true
+            showStatus("Download stopped · ok to retry")
+            updateHint()
+            return
+        }
         val total = fileBytes(file)
         val done = file.local.downloadedPrefixSize
         showStatus(if (total > 0) "Downloading ${(done * 100 / total).coerceIn(0, 99)}% of ${Content.fileSize(total)}" else "Downloading…")
@@ -317,6 +335,7 @@ class MediaActivity : NineActivity() {
         when (val current = media) {
             is Media.Image -> decodeImage(path)
             is Media.Video -> playVideo(path, current)
+            is Media.Lottie -> playLottie(path)
             null -> {}
         }
         updateHint()
@@ -350,11 +369,86 @@ class MediaActivity : NineActivity() {
 
     private fun playVideo(path: String, current: Media.Video) {
         showStatus(null)
-        // A silent GIF or video sticker mustn't pause the music someone is listening to.
-        video.setAudioFocusRequest(if (current.muted) AudioManager.AUDIOFOCUS_NONE else AudioManager.AUDIOFOCUS_GAIN)
         if (!current.muted) VoicePlayer.stop()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+            .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        val exo = ExoPlayer.Builder(this)
+            .setAudioAttributes(audioAttributes, !current.muted)
+            .build()
+            .apply {
+                repeatMode = if (current.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                volume = if (current.muted) 0f else 1f
+                addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            videoReady = true
+                            image.visibility = View.GONE
+                            status.visibility = View.GONE
+                            startTicker()
+                        } else if (playbackState == Player.STATE_ENDED) updateHint()
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        Log.w("TG9", "video playback failed: ${error.errorCodeName}", error)
+                        showStatus("Can't play this video (${error.errorCodeName})")
+                        video.visibility = View.GONE
+                        image.visibility = View.VISIBLE
+                        videoReady = false
+                        updateHint()
+                    }
+                })
+            }
+        player = exo
+        video.player = exo
         video.visibility = View.VISIBLE
-        video.setVideoPath(path)
+        exo.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(path))))
+        exo.prepare()
+        exo.playWhenReady = true
+    }
+
+    /** Telegram TGS files are gzip-compressed Lottie JSON. Inflate away from the UI thread. */
+    private fun playLottie(path: String) {
+        showStatus("Loading sticker…")
+        val forMessage = message?.id
+        Async.run(
+            background = {
+                runCatching {
+                    GZIPInputStream(FileInputStream(path)).use { input ->
+                        ByteArrayOutputStream().use { output ->
+                            val buffer = ByteArray(8 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 10 * 1024 * 1024) { "TGS is too large after decompression" }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    }
+                }.getOrNull()
+            },
+            onResult = { json ->
+                if (isDestroyed || message?.id != forMessage) return@run
+                if (json == null) {
+                    showStatus("Couldn't open this animated sticker")
+                } else {
+                    runCatching {
+                        lottie.setAnimation(ByteArrayInputStream(json), "tgs-${forMessage ?: 0}")
+                        lottie.visibility = View.VISIBLE
+                        image.visibility = View.GONE
+                        showStatus(null)
+                        lottie.playAnimation()
+                    }.onFailure {
+                        Log.w("TG9", "TGS sticker decode failed", it)
+                        showStatus("Couldn't open this animated sticker")
+                    }
+                }
+            },
+        )
     }
 
     private fun showStatus(text: String?) {
@@ -408,14 +502,16 @@ class MediaActivity : NineActivity() {
 
     private fun togglePlay() {
         if (!videoReady) return
-        if (video.isPlaying) video.pause() else video.start()
+        val exo = player ?: return
+        if (exo.isPlaying) exo.pause() else exo.play()
         startTicker()
     }
 
     private fun seek(deltaMs: Int) {
         if (!videoReady) return
-        val duration = video.duration.coerceAtLeast(0)
-        video.seekTo((video.currentPosition + deltaMs).coerceIn(0, duration))
+        val exo = player ?: return
+        val duration = exo.duration.coerceAtLeast(0)
+        exo.seekTo((exo.currentPosition + deltaMs).coerceIn(0, duration))
         updateHint()
     }
 
@@ -459,8 +555,9 @@ class MediaActivity : NineActivity() {
                 awaitingDownloadOk -> "ok download$stepHint · ‹ back"
                 localPath == null -> "* menu$stepHint · ‹ back"
                 media is Media.Video && videoReady -> {
-                    val position = "${Content.duration(video.currentPosition / 1000)} / ${Content.duration(video.duration / 1000)}"
-                    "$position · ok ${if (video.isPlaying) "pause" else "play"} · ←→ 10 s$stepHint"
+                    val exo = player
+                    val position = if (exo == null) "Loading video…" else "${Content.duration((exo.currentPosition / 1000).toInt())} / ${Content.duration((exo.duration.coerceAtLeast(0) / 1000).toInt())}"
+                    "$position · ok ${if (exo?.isPlaying == true) "pause" else "play"} · ←→ 10 s$stepHint"
                 }
                 zoomed -> "✥ pan · ok zoom out · ‹ back"
                 canZoom() -> "ok zoom$stepHint · * menu · ‹ back"
@@ -501,7 +598,7 @@ class MediaActivity : NineActivity() {
         val current = media
         val items = mutableListOf<MenuItem>()
         if (awaitingDownloadOk && current != null) items += MenuItem("Download") { startDownload(TgStore.latest(current.file)) }
-        if (videoReady) items += MenuItem(if (video.isPlaying) "Pause" else "Play") { togglePlay() }
+        if (videoReady) items += MenuItem(if (player?.isPlaying == true) "Pause" else "Play") { togglePlay() }
         if (canZoom()) items += MenuItem(if (zoomed) "Zoom out" else "Zoom in") { toggleZoom() }
         if (localPath != null && current != null) items += MenuItem("Save to phone") { save(current) }
         if (Media.neighbourFilter(message?.content) != null) {

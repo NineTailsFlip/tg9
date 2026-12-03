@@ -21,6 +21,7 @@ fun messageKind(content: TdApi.MessageContent?): MessageKind {
     return when (Media.of(content)) {
         is Media.Image -> MessageKind.PHOTO
         is Media.Video -> MessageKind.VIDEO
+        is Media.Lottie -> MessageKind.PHOTO
         null -> when {
             Content.playable(content) != null -> MessageKind.VOICE
             Content.savable(content) != null -> MessageKind.FILE

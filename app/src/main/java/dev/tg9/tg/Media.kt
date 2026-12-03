@@ -29,6 +29,12 @@ sealed interface Media {
         val muted: Boolean,
     ) : Media
 
+    /** A Telegram TGS sticker: gzip-compressed Lottie JSON. */
+    data class Lottie(override val file: TdApi.File) : Media {
+        override val minithumbnail: TdApi.Minithumbnail? = null
+        override val mimeType: String = "application/x-tgsticker"
+    }
+
     companion object {
         /** The largest photo worth fetching: enough for a 2.5x zoom on a ~320 px screen. */
         const val MAX_PHOTO_SIDE = 1280
@@ -36,8 +42,8 @@ sealed interface Media {
         /** Image types the platform decoder opens (ImageDecoder, Android 9+). */
         private val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif", "image/bmp")
 
-        /** Video containers MediaPlayer plays on every Android TG9 runs on. */
-        private val VIDEO_TYPES = setOf("video/mp4", "video/webm", "video/3gpp", "video/x-matroska", "video/quicktime")
+        /** Common video MIME types delegated to AndroidX Media3's extractor/renderers. */
+        private val VIDEO_TYPES = setOf("video/mp4", "video/webm", "video/3gpp", "video/3gpp2", "video/x-matroska", "video/quicktime", "video/mpeg")
 
         fun of(content: TdApi.MessageContent?): Media? = when (content) {
             is TdApi.MessagePhoto -> Content.bestPhotoSize(content.photo, MAX_PHOTO_SIDE)?.let {
@@ -68,17 +74,19 @@ sealed interface Media {
             else -> null
         }
 
-        /** A WebP sticker is a picture and a WebM one a silent looping video. A TGS sticker is a
-         *  Lottie animation, which needs a renderer TG9 doesn't carry, so its still preview stands
-         *  in for it. */
+        /** WebP stickers are still images, WebM stickers loop silently, and TGS stickers use the
+         *  Lottie renderer in the media screen. */
         private fun sticker(sticker: TdApi.Sticker): Media? = when (sticker.format) {
             is TdApi.StickerFormatWebp -> Image(sticker.sticker, null, "image/webp")
             is TdApi.StickerFormatWebm -> Video(sticker.sticker, null, "video/webm", 0, loop = true, muted = true)
+            is TdApi.StickerFormatTgs -> Lottie(sticker.sticker)
             else -> sticker.thumbnail?.let { thumb ->
                 when (thumb.format) {
                     is TdApi.ThumbnailFormatWebp -> Image(thumb.file, null, "image/webp")
                     is TdApi.ThumbnailFormatPng -> Image(thumb.file, null, "image/png")
                     is TdApi.ThumbnailFormatJpeg -> Image(thumb.file, null, "image/jpeg")
+                    is TdApi.ThumbnailFormatGif -> Image(thumb.file, null, "image/gif")
+                    is TdApi.ThumbnailFormatMpeg4 -> Video(thumb.file, null, "video/mp4", 0, loop = true, muted = true)
                     is TdApi.ThumbnailFormatWebm -> Video(thumb.file, null, "video/webm", 0, loop = true, muted = true)
                     else -> null
                 }
