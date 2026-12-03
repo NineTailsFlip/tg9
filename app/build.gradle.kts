@@ -32,8 +32,8 @@ android {
         applicationId = "io.github.ninetailsflip.tg9"
         minSdk = 34
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.1.11"
+        versionCode = 12
+        versionName = "0.1.12"
         buildConfigField("int", "TG_API_ID", apiId)
         buildConfigField("String", "TG_API_HASH", "\"$apiHash\"")
     }
