@@ -110,6 +110,9 @@ object Tg {
     /** Whether a TG9 screen is in front ([setOnline]). */
     private var online = false
 
+    /** Whether this client has its parameters: TDLib refuses setNetworkType before them. */
+    private var hasParameters = false
+
     fun init(context: Context) {
         if (client != null) return
         appContext = context.applicationContext
@@ -123,6 +126,14 @@ object Tg {
             { e -> Log.e(TAG, "update handler", e) },
             { e -> Log.e(TAG, "default handler", e) },
         )
+        Network.start(appContext) { kind -> if (hasParameters) sendNetworkType(kind) }
+    }
+
+    /** Tells TDLib which network the phone is on (see [Network]). */
+    private fun sendNetworkType(kind: NetKind) {
+        send(TdApi.SetNetworkType(kind.toTd())) { result ->
+            if (result is TdApi.Error) Log.w(TAG, "setNetworkType: ${result.code} ${result.message}")
+        }
     }
 
     /** [listener] gets the updates of [types] until [removeListener]. Main thread. */
@@ -273,6 +284,7 @@ object Tg {
                 // logOut and close both end here; TDLib wants a brand-new client afterwards.
                 TgStore.clear()
                 myUserId = 0L
+                hasParameters = false
                 client = null
                 init(appContext)
             }
@@ -303,6 +315,9 @@ object Tg {
         send(params) { result ->
             if (result is TdApi.Error) Log.e(TAG, "setTdlibParameters: ${result.code} ${result.message}")
         }
+        hasParameters = true
+        // Before TDLib opens its first connection, so knowing the network costs no reconnect.
+        Network.known?.let(::sendNetworkType)
     }
 
     private fun onReady() {

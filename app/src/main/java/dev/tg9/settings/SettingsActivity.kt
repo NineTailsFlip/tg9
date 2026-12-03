@@ -8,6 +8,8 @@ import dev.tg9.contacts.Person
 import dev.tg9.contacts.PhoneContacts
 import dev.tg9.notify.ConnectionService
 import dev.tg9.notify.Notifications
+import dev.tg9.tg.DataUsage
+import dev.tg9.tg.Downloads
 import dev.tg9.tg.Storage
 import dev.tg9.tg.Tg
 import dev.tg9.tg.TgStore
@@ -28,6 +30,11 @@ class SettingsActivity : NineSettingsActivity() {
     private var cacheLabel = ""
     private var clearing = false
 
+    /** TDLib's count of the data used, per network and per kind, asked each time the screen
+     *  shows. */
+    private var usageLabel = ""
+    private var usageByKind = ""
+
     /** "Add contacts to the phone": where it's at, shown as the row's value. */
     private var importLabel = ""
     private var importing = false
@@ -36,6 +43,7 @@ class SettingsActivity : NineSettingsActivity() {
     override fun onResume() {
         super.onResume()
         loadCacheSize()
+        loadDataUsage()
     }
 
     override fun onDestroy() {
@@ -130,6 +138,15 @@ class SettingsActivity : NineSettingsActivity() {
         if (Tg.isReady) {
             screen.section("Storage") {
                 action("Clear cache", value = { if (clearing) "clearing…" else cacheLabel }) { confirmClearCache() }
+                action("Data used", value = { usageLabel }) { confirmResetUsage() }
+                action("By type", value = { usageByKind }) {}
+                toggle(
+                    label = "Media on mobile data",
+                    get = { Prefs.mobileMediaWhenOpened(this@SettingsActivity) },
+                    set = { Prefs.setMobileMediaWhenOpened(this@SettingsActivity, it) },
+                    on = "download when opened",
+                    off = "ask over ${Downloads.MOBILE_AUTO_BYTES / (1024 * 1024)} MB",
+                )
             }
         }
     }
@@ -140,6 +157,22 @@ class SettingsActivity : NineSettingsActivity() {
             if (isDestroyed) return@request
             cacheLabel = Storage.label(stats)
             refresh()
+        }
+    }
+
+    private fun loadDataUsage() {
+        if (!Tg.isReady) return
+        Tg.request<TdApi.NetworkStatistics>(TdApi.GetNetworkStatistics(false)) { stats ->
+            if (isDestroyed) return@request
+            usageLabel = DataUsage.byNetwork(stats)
+            usageByKind = DataUsage.byKind(stats)
+            refresh()
+        }
+    }
+
+    private fun confirmResetUsage() {
+        confirm("Start counting the data used again from now?", yes = "Reset", no = "Keep") {
+            Tg.send(TdApi.ResetNetworkStatistics()) { if (!isDestroyed) loadDataUsage() }
         }
     }
 

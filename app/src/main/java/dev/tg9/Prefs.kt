@@ -9,6 +9,7 @@ object Prefs {
     private const val KEY_BACKGROUND_CONNECTION = "background_connection"
     private const val KEY_MESSAGE_FONT_SIZE = "message_font_size"
     private const val KEY_DRAFT_PREFIX = "draft_"
+    private const val KEY_MOBILE_MEDIA_WHEN_OPENED = "mobile_media_when_opened"
 
     const val DEFAULT_MESSAGE_FONT_SIZE = 16
 
@@ -19,6 +20,15 @@ object Prefs {
 
     fun setBackgroundConnection(context: Context, value: Boolean) {
         NinePrefs.of(context).edit().putBoolean(KEY_BACKGROUND_CONNECTION, value).apply()
+    }
+
+    /** Off by default: on mobile data, a video or file over 1 MB shows its size and waits for OK
+     *  (see [dev.tg9.tg.Downloads]). On: it downloads when opened, as on Wi-Fi. */
+    fun mobileMediaWhenOpened(context: Context): Boolean =
+        NinePrefs.of(context).getBoolean(KEY_MOBILE_MEDIA_WHEN_OPENED, false)
+
+    fun setMobileMediaWhenOpened(context: Context, value: Boolean) {
+        NinePrefs.of(context).edit().putBoolean(KEY_MOBILE_MEDIA_WHEN_OPENED, value).apply()
     }
 
     fun messageFontSize(context: Context): Int =

@@ -23,7 +23,8 @@ Telegram's official client library. Part of [NineTailsFlip](https://github.com/N
   message, senders' names in groups, sent/read ticks, day jumps, copying and deleting.
 - **Media:** photos, videos, round video messages, GIFs and stickers full screen, with
   Telegram's tiny preview while downloading. Photos zoom and pan; videos pause and seek. Files
-  over 15 MB wait for OK. Saved to `Pictures/TG9` or `Movies/TG9`.
+  over 15 MB wait for OK, and on mobile data anything over 1 MB does (Settings → Storage →
+  "Media on mobile data" turns that off). Saved to `Pictures/TG9` or `Movies/TG9`.
 - **Sending photos and videos** from TG9's own gallery: by day, thumbnails, up to 10 as an album;
   rotated by EXIF and scaled to at most 2560 px.
 - **Voice messages and music:** play in place; record and send voice messages.
@@ -33,10 +34,14 @@ Telegram's official client library. Part of [NineTailsFlip](https://github.com/N
 - **Polls:** options and results in the message text.
 - **Notifications** through TDLib, following each chat's mute settings, with "Mark as read".
 - **No Google push needed:** a background connection (foreground service), which can be turned
-  off.
+  off. Nothing downloads in the background: TG9 fetches a file only when it's opened, and stops
+  when you leave the screen. TDLib is told whether the phone is on Wi-Fi or mobile data, so it
+  reconnects at once after a switch.
 - **A cache that stays small:** downloaded media and files not opened for 3 days, and the oldest
   beyond 200 MB, are deleted once a day (they download again when opened); Settings → Storage
   shows the size and clears it.
+- **Data used:** Settings → Storage shows TDLib's count of the data TG9 used, on mobile data
+  and Wi-Fi, and by kind (messages, photos, videos…); OK on it starts the count again.
 - **Contacts to the phone:** Settings → "Add contacts to the phone" adds your Telegram contacts
   to the phone's contacts (where C9 and P9 see them): only numbers the phone doesn't have yet,
   after asking. Nothing goes the other way, to Telegram.

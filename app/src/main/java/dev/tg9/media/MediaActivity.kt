@@ -22,8 +22,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
+import dev.tg9.Prefs
 import dev.tg9.tg.Content
+import dev.tg9.tg.Downloads
 import dev.tg9.tg.Media
+import dev.tg9.tg.Network
 import dev.tg9.tg.Tg
 import dev.tg9.tg.TgStore
 import dev.tg9.tg.updates
@@ -42,10 +45,6 @@ private const val DOWNLOAD_PRIORITY = 32
 private const val ZOOM = 2.5f
 private const val SEEK_MS = 10_000
 private const val TICK_MS = 500L
-
-/** Anything bigger waits for OK before it downloads: a keypad phone's data plan is often small,
- *  and a long video is easy to open by mistake. */
-private const val AUTO_DOWNLOAD_BYTES = 15L * 1024 * 1024
 
 /** One photo or video full screen on black — photos, videos, round video messages, GIFs,
  *  stickers, and pictures or videos sent as files (see [Media]).
@@ -74,8 +73,12 @@ class MediaActivity : NineActivity() {
     private var localPath: String? = null
 
     /** A file this screen asked TDLib to download and hasn't yet seen finish; cancelled when the
-     *  screen moves on, so walking past a big video doesn't keep downloading it. */
+     *  screen moves on, so walking past a big video doesn't keep downloading it, and when TG9
+     *  leaves the screen ([onStop]), so nothing downloads while nobody's looking. */
     private var downloadingFileId = 0
+
+    /** Set by [onStop] when it stopped a download, which [onStart] then picks up again. */
+    private var resumeDownload = false
     private var awaitingDownloadOk = false
     private var videoReady = false
     private var navigating = false
@@ -175,6 +178,20 @@ class MediaActivity : NineActivity() {
         updateHint()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!resumeDownload) return
+        resumeDownload = false
+        media?.let { startDownload(TgStore.latest(it.file)) }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (downloadingFileId == 0 || isFinishing) return
+        cancelDownload()
+        resumeDownload = true
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         Tg.removeListener(listener)
@@ -207,9 +224,11 @@ class MediaActivity : NineActivity() {
         val file = TgStore.latest(found.file)
         when {
             file.local.isDownloadingCompleted -> open(file.local.path)
-            fileBytes(file) > AUTO_DOWNLOAD_BYTES && !file.local.isDownloadingActive -> {
+            Downloads.waitsForOk(fileBytes(file), Network.current, Prefs.mobileMediaWhenOpened(this)) &&
+                !file.local.isDownloadingActive -> {
                 awaitingDownloadOk = true
-                showStatus("${kindName(found)} · ${Content.fileSize(fileBytes(file))}\nok to download")
+                val where = if (Network.current.isMobile) " · mobile data" else ""
+                showStatus("${kindName(found)} · ${Content.fileSize(fileBytes(file))}$where\nok to download")
             }
             else -> startDownload(file)
         }
@@ -220,6 +239,7 @@ class MediaActivity : NineActivity() {
      *  picture, its playing video, its download) carries over. */
     private fun reset() {
         cancelDownload()
+        resumeDownload = false
         main.removeCallbacks(ticker)
         if (videoReady || video.visibility == View.VISIBLE) video.stopPlayback()
         video.visibility = View.GONE
