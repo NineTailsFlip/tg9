@@ -27,6 +27,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieDrawable
 import dev.tg9.Prefs
 import dev.tg9.tg.Content
 import dev.tg9.tg.Downloads
@@ -123,7 +124,7 @@ class MediaActivity : NineActivity() {
         }
         lottie = LottieAnimationView(this).apply {
             visibility = View.GONE
-            repeatCount = LottieAnimationView.INFINITE
+            repeatCount = LottieDrawable.INFINITE
             setFailureListener { error ->
                 Log.w("TG9", "TGS sticker decode failed", error)
                 visibility = View.GONE
