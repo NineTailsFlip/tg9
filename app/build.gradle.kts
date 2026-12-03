@@ -119,7 +119,10 @@ dependencies {
     implementation(project(":update"))
     implementation(project(":tdlib"))
     implementation(project(":kit"))
+    // Keep on 1.4.1: newer Media3 releases require compileSdk 35; TG9 stays on 34 / AGP 8.5.
+    //noinspection GradleDependency
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    //noinspection GradleDependency
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("com.airbnb.android:lottie:6.6.6")
     testImplementation("junit:junit:4.13.2")
