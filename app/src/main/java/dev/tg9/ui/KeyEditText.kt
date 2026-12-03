@@ -1,5 +1,6 @@
 package dev.tg9.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.view.KeyEvent
 import android.widget.EditText
@@ -13,6 +14,7 @@ import android.widget.EditText
  *  the menu) are taken there.
  *
  *  [onPreImeKey] gets both ACTION_DOWN and ACTION_UP and returns true for keys it consumed. */
+@SuppressLint("AppCompatCustomView")
 class KeyEditText(context: Context) : EditText(context) {
     var onPreImeKey: ((KeyEvent) -> Boolean)? = null
 
